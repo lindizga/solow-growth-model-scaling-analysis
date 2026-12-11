@@ -1,0 +1,73 @@
+Solow Growth Model: Scaling Analysis
+
+Project overview
+This project evaluates the Solow capital-accumulation recurrence
+
+    k[t+1] = s * k[t]**alpha + (1 - delta) * k[t]
+
+for 10,000 savings rates from 0.01 to 0.90, using alpha=0.3, depreciation=0.05,
+initial capital k[0]=1, and 50,000 periods per savings rate. Each savings-rate
+case is independent and can be assigned to a separate multiprocessing worker.
+
+3. Memory-bound or CPU-bound?
+The algorithm repeatedly performs floating-point arithmetic for 50,000 time
+steps per savings rate. Each worker holds one trajectory at a time and moves a
+relatively small amount of input/output data compared with the arithmetic
+performed. This suggests a compute-bound workload rather than a strongly
+memory-bandwidth-bound workload.
+
+The supplied timing data show runtime falling from a mean of 256.51 s on one
+process to 18.22 s on 16 processes. Scaling is close to linear through 8
+processes, then the 16-process speedup is 14.08 rather than the ideal 16. This
+flattening is consistent with some combination of multiprocessing overhead,
+shared-node contention, load imbalance, and/or memory-bandwidth effects; the
+runtime data alone cannot identify which cause dominates. The archived project
+does not include seff or sacct output, so CPU utilization and MaxRSS cannot be
+used as independent evidence here. Those records should be added from the actual
+Great Lakes jobs before making a definitive classification.
+
+4. Amdahl's Law
+Amdahl's Law is S(p)=1/((1-P)+P/p). The earlier draft stated P=0.986, but that
+value does not reproduce the reported 16-process speedup of 14.08. Solving the
+formula for P using the measured 16-process speedup gives
+
+    P = (1 - 1/S(16)) / (1 - 1/16) = approximately 0.9909.
+
+Using this fitted value gives predicted speedups of approximately 1.00, 1.98,
+3.89, 7.52, and 14.08 for 1, 2, 4, 8, and 16 processes. The corresponding
+Amdahl limit as p approaches infinity is approximately 109.7. The fitted curve
+is included in speedup_vs_cores.png.
+
+Important limitation: this P value is inferred from the measured 16-process
+speedup, not from separate timed sections of the serial run. It is therefore an
+empirical fit, not the independent section-timing estimate requested in the
+assignment. To complete that requirement, collect serial section timings that
+separate the parallelizable parameter-sweep loop from setup and other serial
+work, then calculate P from those timings and regenerate the Amdahl curve.
+
+Measured timing summary
+The source workbook contains three runs at each process count:
+
+Processes  Mean runtime (s)  Speedup  Efficiency
+1          256.51             1.00     1.00
+2          126.44             2.03     1.01
+4           63.45             4.04     1.01
+8           31.52             8.14     1.02
+16          18.22            14.08     0.88
+
+Efficiency slightly above 1 for 2, 4, and 8 processes reflects observed timing
+variation and possible system/cache effects. It should not be capped or treated
+as evidence of sustained greater-than-linear hardware performance.
+
+Reproducibility notes
+Use submit_scaling.sh to submit three SLURM jobs at each of 1, 2, 4, 8, and 16
+CPUs. parallel_solow.py reads SLURM_CPUS_PER_TASK to set its process-pool size.
+The SLURM script also constrains common numerical-library thread counts. Save
+job IDs, stdout/stderr, and sacct/seff records in logs/. Run plot_results.py to
+recalculate statistics and regenerate runtime_vs_cores.png,
+speedup_vs_cores.png, and efficiency_vs_cores.png from scaling_timings.csv.
+
+The current workbook data and plots are historical supplied measurements; this
+revision has not submitted new Great Lakes jobs. Verify all updated code and
+rerun the required jobs before final submission. Review and understand every
+code and resource-request change before using it.
